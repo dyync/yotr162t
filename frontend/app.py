@@ -40,6 +40,27 @@ pipe = r.pipeline()
 async def update_timer():
     return f"{datetime.now().strftime('%Y-%m-%d %H:%M:%S')} bla"
 
+
+
+
+
+DEFAULTS_PATH = "/usr/src/app/utils/defaults.json"
+if not os.path.exists(DEFAULTS_PATH):
+    logging.info(f' [START] File missing: {DEFAULTS_PATH}')
+
+with open(DEFAULTS_PATH, "r", encoding="utf-8") as f:
+    defaults_frontend = json.load(f)["frontend"]
+    logging.info(f' [START] SUCCESS! Loaded: {DEFAULTS_PATH}')
+
+
+
+
+
+
+
+
+
+
 VLLM_URL = f'http://container_vllm_xoo:{os.getenv("VLLM_PORT")}/status'
 BACKEND_URL = f'http://container_backend:{os.getenv("BACKEND_PORT")}/docker'
 IMAGE_URL = f'http://container_video:{os.getenv("VIDEO_PORT")}/generateimage'
@@ -50,6 +71,9 @@ TR_URL = f'http://container_tr:{os.getenv("TR_PORT")}'
 DEFAULT_PROMPT = "You are a merchant on the Silk Road in the 13th century. Write a journal entry describing a typical day, including the sights, sounds, people you meet, and the risks you face"
 DEFAULT_IMAGE = f'/usr/src/app/video/dragon.png'
 DEFAULT_VIDEO = f'/usr/src/app/video/napoli.mp4'
+
+
+DEFAULT_VIP_STYLES = defaults_frontend['vip_styles']
 
 REQUEST_TIMEOUT = 300
 
@@ -145,23 +169,6 @@ def load_log_file(req_container_name):
             return ''.join(reversed_lines)
     except Exception as e:
         return f'{e}'
-
-
-
-DEFAULTS_PATH = "/usr/src/app/utils/defaults.json"
-if not os.path.exists(DEFAULTS_PATH):
-    logging.info(f' [START] File missing: {DEFAULTS_PATH}')
-
-with open(DEFAULTS_PATH, "r", encoding="utf-8") as f:
-    defaults_frontend = json.load(f)["frontend"]
-    logging.info(f' [START] SUCCESS! Loaded: {DEFAULTS_PATH}')
-    logging.info(f' [START] {len(defaults_frontend['vllm_supported_architectures'])} supported vLLM architectures found!')
-
-
-
-
-
-
 
 
 
@@ -984,7 +991,6 @@ def vip_generate(input_path,req_model,req_vers):
 
         global BACKEND_URL
         global VIP_URL
-        global VIP_UDEFAULT_IMAGERL
 
         # print(f'[vip_generate] starting ...')
         # logging.info(f'[vip_generate] starting ...')
@@ -1242,7 +1248,19 @@ def vip_generate_point(input_path,req_color):
     except Exception as e:
         return f'Error: {e}'
 
-
+def vip_style_change(input_path,vip_style,vip_cv2_oil_pinsel,vip_cv2_oil_radius,vip_cv2_bleistift_pinsel,vip_cv2_aquarell_pinsel,vip_cv2_aquarell_radius,vip_cv2_point_color):
+    print(f'[vip_style_change] vip_style: ${vip_style}... ')
+    logging.info(f'[vip_style_change] vip_style: ${vip_style}... ')
+    global DEFAULT_IMAGE
+    if vip_style == 'oil':
+        return vip_generate_oil(input_path,vip_cv2_oil_pinsel,vip_cv2_oil_radius)
+    if vip_style == 'bleistift':
+        return vip_generate_bleistift(input_path,vip_cv2_bleistift_pinsel)
+    if vip_style == 'aquarell':
+        return vip_generate_aquarell(input_path,vip_cv2_aquarell_pinsel,vip_cv2_aquarell_radius)
+    if vip_style == 'point':
+        return vip_generate_point(input_path,vip_cv2_point_color)
+    return DEFAULT_IMAGE
 
 def audio_transcribe(audio_model,audio_path,audio_device,audio_compute_type):  
     try:
@@ -2559,7 +2577,8 @@ def create_app():
         fish_state = gr.State([])
         xoo_fish_state = gr.State([])
         container_state = gr.State(value=[])
-          
+        global DEFAULT_VIP_STYLES
+
         async def get_fish():
             global GLOBAL_FISH
             try:
@@ -2991,7 +3010,10 @@ def create_app():
                     vip_output = gr.Image(value=None, label="Image", show_label=False)
                     vip_output_text = gr.Textbox(value="",visible=False)
                     
-                with gr.Row() as row_video_generate:
+                with gr.Row(visible=True) as row_vip_style:
+                    vip_style=gr.Dropdown(DEFAULT_VIP_STYLES, label="Stil", info="Stil auswählen")
+                    
+                with gr.Row(visible=False) as row_video_generate:
                     btn_vip_generate = gr.Button("ERSTELLEN", variant="primary")
                     btn_vip_generate_oil = gr.Button("OIL ERSTELLEN", variant="primary")
                     btn_vip_generate_aquarell = gr.Button("AQUARELL ERSTELLEN", variant="primary")
@@ -3002,16 +3024,16 @@ def create_app():
                     with gr.Accordion("Oil", open=True):
                         vip_cv2_oil_pinsel = gr.Slider(3, 15, value=7, step=1, label="Pinselgröße")
                         vip_cv2_oil_radius = gr.Slider(5, 50, value=15, step=1, label="Pixel Radius")
+        
+                with gr.Row(visible=True) as row_vip_settings_bleistift:
+                    with gr.Accordion("Bleistift", open=True):
+                        vip_cv2_bleistift_pinsel = gr.Slider(5, 50, value=15, step=5, label="Pinsel")
                         
                 with gr.Row(visible=True) as row_vip_settings_aquarell:
                     with gr.Accordion("Aquarell", open=True):
                         vip_cv2_aquarell_pinsel = gr.Slider(1, 200, value=60, step=1, label="Pinsel")
                         vip_cv2_aquarell_radius = gr.Slider(0, 1, value=0.6, step=0.1, label="Radius")
-                                                
-                with gr.Row(visible=True) as row_vip_settings_bleistift:
-                    with gr.Accordion("Bleistift", open=True):
-                        vip_cv2_bleistift_pinsel = gr.Slider(5, 50, value=15, step=5, label="Pinsel")
-                                                
+
                 with gr.Row(visible=True) as row_vip_settings_point:
                     with gr.Accordion("Pointillismus", open=True):
                         vip_cv2_point_color = gr.Slider(1, 100, value=20, step=1, label="Color")
@@ -3026,6 +3048,14 @@ def create_app():
             
             
             
+            
+            vip_style.change(
+                vip_style_change,
+                [vip_image_input_path,vip_style,vip_cv2_oil_pinsel,vip_cv2_oil_radius,vip_cv2_bleistift_pinsel,vip_cv2_aquarell_pinsel,vip_cv2_aquarell_radius,vip_cv2_point_color]
+                [vip_output,vip_output_text]
+            )
+            
+                       
             
             vip_ver.change(
                 vip_ver_change,
